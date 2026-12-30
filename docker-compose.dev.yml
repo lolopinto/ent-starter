@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # uncomment this out to use postgres via the postgres image instead of local instance
   # db:

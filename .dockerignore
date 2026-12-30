@@ -1,1 +1,5 @@
+.git
+.env
 dist
+node_modules
+postgres_data

@@ -1,109 +1,75 @@
 # ent-starter
 
-Prerequisites:
+Select **Use this template** on GitHub, then clone your copy. Install Node 24
+and Docker with the Compose plugin. Run `npm ci` in the project directory.
 
-* Ensure you're logged in to Github and then click "Use this template" to create your own instance of the repository. And then clone your copy of the repository to your local machine to make changes.
-* Install [Docker](https://docs.docker.com/get-docker/)
-* Install [Node 14](https://nodejs.org/en/download/) or more recent version.
+## Build and run
 
-## upgrading base image
+1. Choose [local PostgreSQL](#local-postgresql), [PostgreSQL in Docker](#postgresql-in-docker)
+   or [SQLite](#sqlite) below.
+2. Create `src/schema/user_schema.ts` with your first schema.
 
-There are periodic updates to the base image as more functionality is added to the framework.
+   ```ts
+   import { EntSchema, StringType } from "@snowtop/ent/schema";
 
-Anytime the base image changes (compare the top line in `develop.Dockerfile` in the repository to your copy ), you should rebuild the image by running `npm run rebuild-image` so as to not be stuck with an old image and not see the changes from the new version.
+   export default new EntSchema({
+     fields: {
+       firstName: StringType(),
+       lastName: StringType(),
+     },
+   });
+   ```
 
-A list of available images can be seen by running the following command: `docker image ls`. If you see an image with repository `{container-name}_app` e.g. `ent-starter_app` that's from a couple weeks or months ago after upgrading the base image, that's the issue you're running into.
+3. Run `npm run codegen` after schema changes.
+4. Run `npm run compile` after code changes, then `npm start`. The server runs
+   from `dist/graphql/index.js`. Visit [GraphiQL](http://localhost:4000/graphql)
+   or check [server health](http://localhost:4000/healthz).
 
-## database options
+See the [Ent introduction](https://ent.dev/docs/intro#your-first-schema) for more examples.
 
-There are 3 different supported ways to store data:
+## TypeScript and codegen
 
-* [local postgres database](#local-postgres-database)
-* [postgres docker image](#postgres-docker-image)
-* [sqlite](#sqlite)
+The starter compiles with the project's `tsc`. Use relative paths for local
+imports, such as `import { UserBase } from "./internal"` in `src/ent/user.ts`.
+The `relativeImports` setting in `ent.yml` asks the bundled CLI to generate
+relative paths too. Node can load the emitted JavaScript directly.
 
-### local postgres database
+Put Jest tests under `src/` with a `.test.ts` suffix. `npm test` compiles the
+project and runs the emitted tests in `dist/`.
 
-* Run `createdb ent-starter` (replace with name of your app) to create your database
-* update db credentials in file `docker-compose.dev.yml` by changing `DB_CONNECTION_STRING` environment variable
-* Run `npm install` to install dependencies
-* Run `npm run codegen` after making any changes to the schema
-* Make sure to run `npm run compile` after making any changes to the code and before running `npm start`
+The development image includes `tsent` v0.3.12. Keep TypeScript 5.9.3 with
+`@snowtop/ent` 0.2.17 because this CLI uses `ts-node` for codegen. If you run
+`tsent` locally, set `TSENT_USE_LOCAL=1` and `DB_CONNECTION_STRING` and use
+the same CLI version. Upgrade the CLI and Ent package together. After changing
+the base image in `develop.Dockerfile`, run `npm run rebuild-image`.
 
-Example schema change:
+## Local PostgreSQL
 
-```ts
-// src/schema/user_schema.ts
-// this adds a User object with a firstName and lastName
-import { EntSchema, StringType } from "@snowtop/ent";
+Run `createdb ent-starter`. Adjust `DB_CONNECTION_STRING` in
+`docker-compose.dev.yml` if your database name or credentials differ.
 
-const UserSchema = new EntSchema({
-  fields: {
-    firstName: StringType(),
-    lastName: StringType(),
-  },
-});
-export default UserSchema;
+## PostgreSQL in Docker
+
+Uncomment the `db` service in `docker-compose.dev.yml`. In the `app` service,
+replace the local connection string with the provided connection string for
+the `db` host. Add `postgres_data/` to `.gitignore` if you use the example
+volume. Start the database and check that it is ready before running codegen.
+
+```sh
+docker compose -f docker-compose.dev.yml up -d db
+docker compose -f docker-compose.dev.yml exec db pg_isready -U postgres
 ```
 
-For a full intro, check out the [docs](https://ent.dev/docs/intro#your-first-schema).
+Run `docker compose -f docker-compose.dev.yml down` to stop the services.
 
-### postgres docker image
+## SQLite
 
-Instead of installing Postgres and having to deal with a local install, you can use the `postgres` image. Follow these steps to get started:
+Select the SQLite connection string in `docker-compose.dev.yml`. Install
+the native dependency inside the development container so it matches the
+platform that runs the server.
 
-* uncomment out the section in `docker-compose-dev.yml` referring to the `db` service. Note that indentation in `yml` files matters.
-* change the `DB_CONNECTION_STRING` line in the environment section of the `app` service to `DB_CONNECTION_STRING=postgres://postgres:postgres@db/ent-starter` (or name of your app)
-* if you used a different database, update `POSTGRES_DB` environment variable to database
-* if you changed your project name, update `container_name` to `name_of_project`
-* update `.gitignore` to add `postgres_data` so as to not check in the postgres files.
-* Add `psql` as a script to the `scripts` section of `package.json` with value `docker-compose -f docker-compose.dev.yml run --rm db psql ent-starter -h db -U postgres` to make it easy to query the database.
-* Add `background` as a script to the `scripts` section of `package.json` with value `docker-compose -f docker-compose.dev.yml up -d` to run in [detached mode](https://docs.docker.com/compose/reference/up/) since some of the commands require the database to be available and listening to connections before they can succeed.
-* Run `npm run background` to start the database in the background.
-* Run `npm install` to install dependencies
-* Run `npm run psql` to connect to database. Seems to be required to have the connection to database consistently work.
-* Run `npm run codegen` after making any changes to the schema
-* Make sure to run `npm run compile` after making any changes to the code and before running `npm start`
-
-Example schema change:
-
-```ts
-// src/schema/user_schema.ts
-// this adds a User object with a firstName and lastName
-import { EntSchema, StringType } from "@snowtop/ent";
-
-const UserSchema = new EntSchema({
-  fields: {
-    firstName: StringType(),
-    lastName: StringType(),
-  },
-});
-export default UserSchema;
+```sh
+docker compose -f docker-compose.dev.yml run --rm app npm install better-sqlite3
 ```
 
-When done, run `docker container ls | grep ent-starter  | cut -d " " -f 1 | xargs docker stop` to stop all containers.
-
-### sqlite support
-
-* Need to run `npm install better-sqlite3` to install sqlite dependency.
-* Add `sqlite-init` to the `scripts` section of package.json with value `rm -rf node_modules && docker-compose -f docker-compose.dev.yml run --rm app npm install`
-* Run `npm run sqlite-init` to initialize things/install dependencies. Anytime a new dependency is added, have to run `npm run sqlite-init` to install in the container.
-* change the `DB_CONNECTION_STRING` line in the environment section of the `app` service to `DB_CONNECTION_STRING=sqlite:///ent-starter.db`
-* Run `npm run codegen` after making any changes to the schema
-* Make sure to run `npm run compile` after making any changes to the code and before running `npm start`
-
-Example schema change:
-
-```ts
-// src/schema/user_schema.ts
-// this adds a User object with a firstName and lastName
-import { EntSchema, StringType } from "@snowtop/ent";
-
-const UserSchema = new EntSchema({
-  fields: {
-    firstName: StringType(),
-    lastName: StringType(),
-  },
-});
-export default UserSchema;
-```
+Repeat the container install after replacing `node_modules` on the host.
