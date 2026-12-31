@@ -1,0 +1,3 @@
+codegen:
+  # tsent v0.3.12 otherwise emits src/... imports that tsc leaves unchanged.
+  relativeImports: true
